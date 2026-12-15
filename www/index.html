@@ -8,7 +8,7 @@
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--bg:#0b0d12;--card:rgba(18,22,32,.86);--line:#262c3a;--txt:#f2f4f8;--mut:#9aa3b2;--acc:#3b82f6}
 body{background:#0b0d12;}
-#bgLayer{position:fixed;inset:0;z-index:0;background:url('bg-home.jpg') center center/cover no-repeat;transition:opacity .45s;
+#bgLayer{position:fixed;inset:0;z-index:0;background:url('bg-home.jpg') center center/cover no-repeat;background-repeat:no-repeat;background-size:cover;transition:opacity .45s;
  animation:bgAlive 9s ease-in-out infinite alternate;will-change:transform}
 @keyframes bgAlive{
  0%{transform:scale(1.10) translate(-1.2%,0) rotate(-.7deg)}
@@ -390,7 +390,7 @@ function goTab(t){
   const layer=document.getElementById('bgLayer');
   if(layer&&TAB_BG[t]){
     layer.style.opacity='0.25';
-    setTimeout(()=>{layer.style.backgroundImage="url('"+TAB_BG[t]+"')";layer.style.opacity='1';},180);
+    setTimeout(()=>{layer.style.backgroundImage="url('"+TAB_BG[t]+"')";layer.style.backgroundRepeat="no-repeat";layer.style.backgroundSize="cover";layer.style.backgroundPosition="center center";layer.style.opacity='1';},180);
   }
   curTab=t;
   document.querySelectorAll('.tabpage').forEach(s=>s.classList.toggle('on',s.id==='page-'+t));

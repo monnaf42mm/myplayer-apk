@@ -31,10 +31,14 @@ import androidx.media3.common.text.Cue;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.CaptionStyleCompat;
+import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.SubtitleView;
 import androidx.media3.ui.PlayerView;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
 public class PlayerActivity extends Activity {
@@ -83,6 +87,9 @@ public class PlayerActivity extends Activity {
         bar.addView(makeBtn("🔉", v -> stepVolume(-1)));
         bar.addView(makeBtn("🔊", v -> stepVolume(1)));
         bar.addView(makeBtn("CC ⚙", v -> subtitleDialog()));
+        bar.addView(makeBtn("⏩", v -> cycleSpeed()));
+        bar.addView(makeBtn("▭", v -> cycleAspect()));
+        bar.addView(makeBtn("🔁", v -> toggleLoop()));
         FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -248,6 +255,59 @@ public class PlayerActivity extends Activity {
                     return false;
             }
         });
+    }
+
+    private String prepareSubtitle(String path) {
+        try {
+            File in = new File(path);
+            byte[] buf = new byte[(int) Math.min(in.length(), 4_000_000)];
+            try (FileInputStream fis = new FileInputStream(in)) {
+                int read = fis.read(buf);
+                if (read <= 0) return path;
+            }
+            String text = new String(buf, StandardCharsets.UTF_8);
+            String trimmed = text.trim();
+            boolean isVtt = trimmed.startsWith("WEBVTT");
+            boolean looksSrt = text.contains(" --> ") && text.contains(",");
+            if (!isVtt && looksSrt) {
+                String converted = "WEBVTT\n\n" + text.replaceAll(
+                        "(\\d{2}:\\d{2}:\\d{2}),(\\d{3})", "$1.$2");
+                File out = new File(getCacheDir(), "subtitle-converted.vtt");
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    fos.write(converted.getBytes(StandardCharsets.UTF_8));
+                }
+                return out.getAbsolutePath();
+            }
+        } catch (Exception ignored) {
+        }
+        return path;
+    }
+
+    private final float[] speeds = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
+    private int speedIdx = 2;
+
+    private void cycleSpeed() {
+        speedIdx = (speedIdx + 1) % speeds.length;
+        player.setPlaybackSpeed(speeds[speedIdx]);
+        showMsg("⏩ স্পিড " + speeds[speedIdx] + "x");
+    }
+
+    private int aspectIdx = 0;
+
+    private void cycleAspect() {
+        aspectIdx = (aspectIdx + 1) % 3;
+        int[] modes = {AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                AspectRatioFrameLayout.RESIZE_MODE_FILL,
+                AspectRatioFrameLayout.RESIZE_MODE_ZOOM};
+        String[] names = {"Fit (পুরো ভিডিও)", "Fill (পর্দা ভরে)", "Zoom (কেটে বড়)"};
+        playerView.setResizeMode(modes[aspectIdx]);
+        showMsg("▭ " + names[aspectIdx]);
+    }
+
+    private void toggleLoop() {
+        boolean loop = player.getRepeatMode() != Player.REPEAT_MODE_ONE;
+        player.setRepeatMode(loop ? Player.REPEAT_MODE_ONE : Player.REPEAT_MODE_OFF);
+        showMsg(loop ? "🔁 Loop চালু" : "🔁 Loop বন্ধ");
     }
 
     private void applySubtitleStyle() {
