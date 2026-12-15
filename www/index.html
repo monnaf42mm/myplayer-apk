@@ -7,7 +7,28 @@
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--bg:#0b0d12;--card:rgba(18,22,32,.86);--line:#262c3a;--txt:#f2f4f8;--mut:#9aa3b2;--acc:#3b82f6}
-body{background:#0b0d12 url('bg.jpg') center top/cover no-repeat fixed;}
+body{background:#0b0d12;}
+#bgLayer{position:fixed;inset:-6%;z-index:0;background:url('bg.jpg') center top/cover no-repeat;
+ animation:bgDrift 26s ease-in-out infinite alternate;will-change:transform}
+@keyframes bgDrift{
+ 0%{transform:scale(1.02) translate(0,0)}
+ 50%{transform:scale(1.10) translate(-1.6%,-2.2%)}
+ 100%{transform:scale(1.06) translate(1.6%,-1%)}
+}
+#bgGlow{position:fixed;inset:0;z-index:0;pointer-events:none;
+ background:radial-gradient(600px 400px at 78% 12%,rgba(236,72,153,.20),transparent 60%),
+ radial-gradient(700px 500px at 15% 85%,rgba(59,130,246,.22),transparent 60%);
+ animation:glowPulse 7s ease-in-out infinite alternate}
+@keyframes glowPulse{from{opacity:.55}to{opacity:1}}
+.particle{position:fixed;z-index:1;pointer-events:none;color:#f9a8d4;text-shadow:0 0 12px rgba(236,72,153,.9);
+ animation:floatUp linear infinite;opacity:0}
+@keyframes floatUp{
+ 0%{transform:translateY(20px) rotate(-8deg) scale(.8);opacity:0}
+ 12%{opacity:.95}
+ 55%{transform:translateY(-46vh) translateX(24px) rotate(10deg) scale(1.05);opacity:.9}
+ 100%{transform:translateY(-96vh) translateX(-18px) rotate(-12deg) scale(.9);opacity:0}
+}
+.bigbtn,.vrow,.folderCard,.setRow{backdrop-filter:blur(9px)}
 body::before{content:'';position:fixed;inset:0;background:linear-gradient(rgba(5,7,14,.62),rgba(5,7,14,.88) 70%);z-index:0;pointer-events:none}
 .topbar2,main{position:relative;z-index:1}
 body{color:var(--txt);font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;min-height:100vh}
@@ -107,6 +128,7 @@ nav.bottomnav button.sel{color:#fff}
 </style>
 </head>
 <body>
+<div id="bgLayer"></div><div id="bgGlow"></div><div id="particles"></div>
 <div class="topbar2">
   <h1 id="appTitle">MyPlayer</h1>
   <button class="searchbtn" onclick="goTab('search')">🔍</button>
@@ -117,7 +139,7 @@ nav.bottomnav button.sel{color:#fff}
 <main>
   <div id="homeEmpty"></div>
   <div id="homeContent">
-    <button class="bigbtn primary" onclick="document.getElementById('vidInput').click()">
+    <button class="bigbtn primary" onclick="addVideo()">
       <div class="ic">▶</div>
       <div><b>File Manager থেকে ভিডিও বাছো</b><small>সরাসরি ফাইল ম্যানেজার খুলবে • বাছা ফোল্ডারে যাবে</small></div>
     </button>
@@ -125,7 +147,7 @@ nav.bottomnav button.sel{color:#fff}
       <button class="bigbtn" style="flex:1" onclick="newFolder()">
         <div class="ic">📁</div><div><b>নতুন ফোল্ডার</b><small>যেমন Season 1</small></div>
       </button>
-      <button class="bigbtn" style="flex:1" onclick="document.getElementById('subInput').click()">
+      <button class="bigbtn" style="flex:1" onclick="addSubtitle()">
         <div class="ic">CC</div><div><b>সাবটাইটেল</b><small>.srt / .vtt</small></div>
       </button>
     </div>
@@ -164,7 +186,7 @@ nav.bottomnav button.sel{color:#fff}
 <section class="tabpage" id="page-settings">
 <main>
   <h3 style="margin-top:6px">⚙️ Settings</h3>
-  <button class="setRow" onclick="document.getElementById('vidInput').click()"><span>🎬</span><div class="nm"><b>File Manager থেকে ভিডিও যোগ</b><small>বাছা ফোল্ডারে যাবে</small></div><span>›</span></button>
+  <button class="setRow" onclick="addVideo()"><span>🎬</span><div class="nm"><b>File Manager থেকে ভিডিও যোগ</b><small>বাছা ফোল্ডারে যাবে</small></div><span>›</span></button>
   <button class="setRow" onclick="newFolder()"><span>📁</span><div class="nm"><b>নতুন ফোল্ডার</b><small>সিজন অনুযায়ী সাজাও</small></div><span>›</span></button>
   <button class="setRow" onclick="clearProgress()"><span>🕐</span><div class="nm"><b>Watch Progress মুছো</b><small>সব ভিডিওর দেখা অবস্থা রিসেট হবে</small></div><span>›</span></button>
   <button class="setRow" onclick="toast('MyPlayer — নিজের ভিডিও + সাবটাইটেল প্লেয়ার')"><span>ℹ️</span><div class="nm"><b>About</b><small>MyPlayer 1.0</small></div><span>›</span></button>
@@ -189,7 +211,7 @@ nav.bottomnav button.sel{color:#fff}
     <div class="topbar">
       <button class="iconbtn" onclick="closePlayer()">←</button>
       <div class="ttl" id="pTitle">Video</div>
-      <button class="iconbtn" onclick="document.getElementById('subInput').click()">CC</button>
+      <button class="iconbtn" onclick="addSubtitle()">CC</button>
     </div>
     <div class="mid">
       <button class="seek" onclick="seekBy(-10)">⏪ 10</button>
@@ -221,6 +243,46 @@ const $=id=>document.getElementById(id);
 let vid=null,curItem=null,subText=null,subName='',subDelay=0,subSize=19,subOn=true;
 let library=[],folders=JSON.parse(localStorage.getItem('folders')||'[]'),curFolder='সব';
 let db=null;
+const Native=(window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NativePlayer)||null;
+let pendingSub=null;
+async function addVideo(){
+  if(!Native){document.getElementById('vidInput').click();return}
+  try{
+    toast('File Manager থেকে ভিডিও বাছো…');
+    const res=await Native.pickVideos();
+    const items=(res&&res.items)||[];
+    if(!items.length)return;
+    const folder=curFolder==='সব'?'সাধারণ':curFolder;
+    for(const it of items){
+      const item={id:'v'+Date.now()+Math.random().toString(36).slice(2,7),
+        name:it.name,folder,size:it.size||0,path:it.path,blob:null,
+        subName:pendingSub?pendingSub.name:'',subPath:pendingSub?pendingSub.path:'',subText:'',
+        progress:0,dur:it.dur||0,finished:false,thumb:it.thumb||'',addedAt:Date.now()};
+      pendingSub=null;
+      await dbPut(item);library.unshift(item);
+    }
+    renderLibrary();
+    toast(items.length+'টা ভিডিও "'+folder+'" ফোল্ডারে যোগ হয়েছে ✅');
+  }catch(e){toast('❌ '+(e&&e.message?e.message:e))}
+}
+async function addSubtitle(targetId){
+  if(targetId)subTargetId=targetId;
+  if(!Native){document.getElementById('subInput').click();return}
+  try{
+    const res=await Native.pickSubtitle();
+    if(!res||!res.path)return;
+    const target=library.find(x=>x.id===subTargetId)||curItem;
+    if(target){
+      target.subName=res.name;target.subPath=res.path;await dbPut(target);
+      toast('সাবটাইটেল জুড়ে গেছে: '+target.name);
+      renderLibrary();
+    }else{
+      pendingSub={name:res.name,path:res.path};
+      toast('সাবটাইটেল তৈরি — ভিডিও যোগ/চালালেই জুড়ে যাবে');
+    }
+    subTargetId=null;
+  }catch(e){toast('❌ '+(e&&e.message?e.message:e))}
+}
 function openDB(){return new Promise((res,rej)=>{
   const r=indexedDB.open('myplayer',1);
   r.onupgradeneeded=()=>{r.result.createObjectStore('items',{keyPath:'id'})};
@@ -352,7 +414,7 @@ function renderLibrary(){
     <p>নতুন ফোল্ডার বানিয়ে File Manager থেকে ভিডিও যোগ করো</p>
     <div style="display:flex;gap:10px;justify-content:center;margin-top:24px">
       <button class="chipbtn sel" onclick="newFolder()">📁 নতুন ফোল্ডার</button>
-      <button class="chipbtn" onclick="document.getElementById('vidInput').click()">🎬 ভিডিও বাছো</button>
+      <button class="chipbtn" onclick="addVideo()">🎬 ভিডিও বাছো</button>
     </div></div>`;
   $('homeContent').style.display=library.length?'block':'none';
   $('libraryAll').innerHTML=library.length?library.map(rowHtml).join('')
@@ -375,18 +437,35 @@ function rowHtml(x){
       <small>📁 ${esc(x.folder)} • ${qualityName(x)} • ${sizeMB(x)}${x.subName?' • CC':''}${x.dur?' • '+fmt(x.progress)+' / '+fmt(x.dur):''}</small>
       <div class="pbar"><i style="width:${pct}%"></i></div>
     </div>
-    <button class="iconSm" title="সাবটাইটেল যোগ" onclick="subTargetId='${x.id}';document.getElementById('subInput').click()">CC</button>
+    <button class="iconSm" title="সাবটাইটেল যোগ" onclick="addSubtitle('${x.id}')">CC</button>
     <button class="iconSm" title="মুছে ফেলো" onclick="delItem('${x.id}')">🗑</button>
   </div>`;
 }
 async function delItem(id){
   const x=library.find(v=>v.id===id);if(!x)return;
   if(!confirm('মুছে ফেলবে?\n'+x.name))return;
+  if(x.path&&Native){try{await Native.deleteFile({path:x.path})}catch(e){}}
   await dbDel(id);library=library.filter(v=>v.id!==id);renderLibrary();
   toast('মুছে গেছে');
 }
-function playItem(id){
+async function playItem(id){
   const item=library.find(x=>x.id===id);if(!item)return;
+  if(item.path&&Native){
+    if(!item.subPath&&pendingSub){item.subName=pendingSub.name;item.subPath=pendingSub.path;pendingSub=null;await dbPut(item)}
+    curItem=item;
+    try{
+      const res=await Native.play({path:item.path,subPath:item.subPath||'',title:item.name,
+        startPos:item.finished?0:(item.progress||0)});
+      if(res){
+        if(res.duration)item.dur=res.duration;
+        if(res.position!=null)item.progress=res.position;
+        if(item.dur&&item.progress/item.dur>=0.95)item.finished=true;
+        await dbPut(item);
+      }
+    }catch(e){toast('❌ '+(e&&e.message?e.message:e))}
+    curItem=null;renderLibrary();
+    return;
+  }
   openVideo(item,item.finished?0:item.progress,true);
 }
 let saveTick=0;
@@ -500,7 +579,7 @@ function openSheet(kind){
     <div class="chips">
       <button class="chip ${subOn?'sel':''}" onclick="setSubOn(true)">On</button>
       <button class="chip ${!subOn?'sel':''}" onclick="setSubOn(false)">Off</button>
-      <button class="chip" onclick="closeSheet();document.getElementById('subInput').click()">📂 সাবটাইটেল ফাইল বাছো</button>
+      <button class="chip" onclick="closeSheet();addSubtitle()">📂 সাবটাইটেল ফাইল বাছো</button>
     </div>
     <div class="rowline"><span>আকার (Size)</span>
       <div class="stepper"><button onclick="setSubSize(-2)">−</button><b>${subSize}px</b><button onclick="setSubSize(2)">+</button></div></div>
@@ -582,6 +661,28 @@ function handleBack(){
   if(curTab!=='home'){goTab('home');return true}
   return false;
 }
+(function(){
+  const wrap=document.getElementById('particles');
+  const glyphs=['🦋','✦','🦋','✧','💙','✦'];
+  for(let i=0;i<16;i++){
+    const s=document.createElement('span');
+    s.className='particle';
+    s.textContent=glyphs[i%glyphs.length];
+    s.style.left=(3+Math.random()*92)+'vw';
+    s.style.bottom='-4vh';
+    s.style.fontSize=(13+Math.random()*17)+'px';
+    s.style.animationDuration=(11+Math.random()*13)+'s';
+    s.style.animationDelay=(-Math.random()*18)+'s';
+    wrap.appendChild(s);
+  }
+  let tx=0,ty=0;
+  window.addEventListener('deviceorientation',e=>{
+    if(e.gamma==null)return;
+    tx=Math.max(-14,Math.min(14,e.gamma*.45));
+    ty=Math.max(-10,Math.min(10,(e.beta-45)*.3));
+    document.getElementById('bgLayer').style.translate=tx+'px '+ty+'px';
+  });
+})();
 (async()=>{try{await openDB();library=(await dbAll()).sort((a,b)=>b.addedAt-a.addedAt)}catch(e){}renderLibrary()})();
 document.addEventListener('DOMContentLoaded',()=>{
   const App=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
