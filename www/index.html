@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MyPlayer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#0b0d12;--card:#171b24;--line:#262c3a;--txt:#f2f4f8;--mut:#9aa3b2;--acc:#3b82f6}
+body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;min-height:100vh}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+header{padding:22px 18px 8px}
+header h1{font-size:30px}
+header h1 span{color:var(--acc)}
+header p{color:var(--mut);font-size:13.5px;margin-top:4px}
+main{padding:14px 18px 40px;max-width:640px;margin:0 auto}
+.bigbtn{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:12px}
+.bigbtn .ic{width:52px;height:52px;border-radius:14px;background:#1e293b;display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+.bigbtn b{font-size:16.5px;display:block}
+.bigbtn small{color:var(--mut);font-size:13px}
+.bigbtn.primary{background:linear-gradient(135deg,#1d4ed8,#2563eb);border-color:#2563eb}
+.bigbtn.primary .ic{background:rgba(255,255,255,.16)}
+.bigbtn.primary small{color:#c7d7f8}
+h3{font-size:15px;color:var(--mut);margin:22px 0 10px;text-transform:uppercase;letter-spacing:.6px}
+.fileRow{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-bottom:8px;width:100%;text-align:left}
+.fileRow .nm{flex:1;min-width:0}
+.fileRow .nm b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fileRow .nm small{color:var(--mut);font-size:12px}
+.note{color:var(--mut);font-size:13px;line-height:1.65;margin-top:14px}
+#player{position:fixed;inset:0;background:#000;z-index:50;display:none}
+#player.on{display:block}
+#stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#vid{width:100%;height:100%;object-fit:contain;background:#000}
+#vid.fill{object-fit:cover}
+#vid.stretch{object-fit:fill}
+video::cue{background:rgba(0,0,0,.65);color:#fff}
+#bright{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:3}
+#hud{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;justify-content:space-between;transition:opacity .25s}
+#hud.hide{opacity:0;pointer-events:none}
+.topbar{display:flex;align-items:center;gap:10px;padding:14px;background:linear-gradient(rgba(0,0,0,.65),transparent)}
+.topbar .ttl{flex:1;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.iconbtn{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:17px;color:#fff;flex:none}
+.mid{display:flex;align-items:center;justify-content:center;gap:34px}
+.mid .seek{font-size:15px;color:#fff;background:rgba(0,0,0,.35);border-radius:50%;width:58px;height:58px}
+.mid .play{width:74px;height:74px;border-radius:50%;background:rgba(37,99,235,.92);font-size:32px;color:#fff;display:flex;align-items:center;justify-content:center}
+.bottom{padding:10px 16px 20px;background:linear-gradient(transparent,rgba(0,0,0,.75))}
+.times{display:flex;justify-content:space-between;font-size:12.5px;color:#dbe2ee;margin-bottom:2px}
+input[type=range]{width:100%;accent-color:var(--acc);height:26px}
+.controls{display:flex;align-items:center;justify-content:space-between;margin-top:4px}
+.ctl{display:flex;flex-direction:column;align-items:center;gap:2px;color:#fff;font-size:11px;padding:6px 6px;border-radius:10px}
+.ctl .i{font-size:19px}
+#gestureMsg{position:absolute;top:18%;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.65);color:#fff;padding:9px 18px;border-radius:22px;font-size:15px;z-index:6;display:none;pointer-events:none}
+#sheetWrap{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;display:none;align-items:flex-end}
+#sheetWrap.on{display:flex}
+.sheet{background:#141922;width:100%;border-radius:20px 20px 0 0;padding:18px 18px 30px;max-height:78vh;overflow:auto}
+.sheet h3{color:var(--txt);text-transform:none;letter-spacing:0;font-size:17px;margin:0 0 14px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.chip{background:#222938;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px}
+.chip.sel{background:var(--acc)}
+.rowline{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-top:1px solid var(--line);font-size:14.5px}
+.stepper{display:flex;align-items:center;gap:12px}
+.stepper button{width:36px;height:36px;border-radius:50%;background:#222938;color:#fff;font-size:18px}
+.qrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:13px 6px;border-top:1px solid var(--line);color:#fff}
+.qrow .nm{flex:1;min-width:0}
+.qrow .nm b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qrow .nm small{color:var(--mut);font-size:12px}
+.qrow .tick{color:var(--acc);font-size:18px}
+
+.chipbtn{background:#222938;color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;white-space:nowrap}
+.chipbtn.sel{background:var(--acc)}
+.folderRow{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;scrollbar-width:none}
+.folderRow::-webkit-scrollbar{display:none}
+.vrow{display:flex;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;align-items:center}
+.vrow img,.vrow .thumb{width:96px;height:56px;border-radius:9px;object-fit:cover;background:#1e293b;flex:none;display:flex;align-items:center;justify-content:center;font-size:24px}
+.vrow .info{flex:1;min-width:0}
+.vrow .info b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vrow .info small{color:var(--mut);font-size:12px}
+.pbar{height:5px;background:#262c3a;border-radius:3px;margin-top:7px;overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--acc);border-radius:3px}
+.badge{display:inline-block;background:#14532d;color:#86efac;font-size:11px;padding:2px 8px;border-radius:10px;margin-left:6px}
+.iconSm{width:38px;height:38px;border-radius:50%;background:#222938;color:#fff;font-size:16px;flex:none}
+#toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#222938;color:#fff;padding:11px 20px;border-radius:24px;font-size:14px;z-index:99;display:none;max-width:92vw;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>My<span>Player</span></h1>
+  <p>নিজের ভিডিও + সাবটাইটেল আপলোড করে MX Player-এর মতো প্লেয়ারে দেখো</p>
+</header>
+<main>
+  <button class="bigbtn primary" onclick="document.getElementById('vidInput').click()">
+    <div class="ic">▶</div>
+    <div><b>ভিডিও যোগ করো</b><small>বাছা ফোল্ডারে যাবে • একাধিক কোয়ালিটি একসঙ্গে বাছা যাবে</small></div>
+  </button>
+  <div style="display:flex;gap:10px">
+    <button class="bigbtn" style="flex:1" onclick="newFolder()">
+      <div class="ic">📁</div>
+      <div><b>নতুন ফোল্ডার</b><small>যেমন Season 1</small></div>
+    </button>
+    <button class="bigbtn" style="flex:1" onclick="document.getElementById('subInput').click()">
+      <div class="ic">CC</div>
+      <div><b>সাবটাইটেল</b><small>.srt / .vtt</small></div>
+    </button>
+  </div>
+  <div class="folderRow" id="folderRow"></div>
+  <div id="continueWrap"></div>
+  <h3 id="libTitle">সব ভিডিও</h3>
+  <div id="library"></div>
+  <p class="note" id="libNote">ভিডিও যোগ করলে এখানে থেকে যাবে — অ্যাপ বন্ধ করে খুললেও থাকবে। কতদূর দেখেছো লাইনে দেখাবে, শেষ হলে "দেখা শেষ" ব্যাজ উঠবে।<br><br>
+  সিরিজ সাজাতে: <b>নতুন ফোল্ডার</b> বানাও (যেমন "Anime Season 1"), ওই ফোল্ডারটা সিলেক্ট করে পর্বগুলো যোগ করো। তারপর Season 2-এর জন্য আরেকটা ফোল্ডার।</p>
+</main>
+<input type="file" id="vidInput" accept="video/*,.mkv,.avi,.mov" multiple hidden>
+<input type="file" id="subInput" accept=".srt,.vtt,text/plain" hidden>
+
+<div id="player">
+  <div id="stage"></div>
+  <div id="bright"></div>
+  <div id="gestureMsg"></div>
+  <div id="hud">
+    <div class="topbar">
+      <button class="iconbtn" onclick="closePlayer()">←</button>
+      <div class="ttl" id="pTitle">Video</div>
+      <button class="iconbtn" onclick="document.getElementById('subInput').click()">CC</button>
+    </div>
+    <div class="mid">
+      <button class="seek" onclick="seekBy(-10)">⏪ 10</button>
+      <button class="play" id="playBtn" onclick="togglePlay()">⏸</button>
+      <button class="seek" onclick="seekBy(10)">10 ⏩</button>
+    </div>
+    <div class="bottom">
+      <div class="times"><span id="tCur">0:00</span><span id="tDur">0:00</span></div>
+      <input type="range" id="seekBar" min="0" max="1000" value="0">
+      <div class="controls">
+        <button class="ctl" onclick="openSheet('quality')"><span class="i">🎞</span><span id="qualityLbl">Quality</span></button>
+        <button class="ctl" onclick="openSheet('speed')"><span class="i">⏩</span><span id="speedLbl">1.0x</span></button>
+        <button class="ctl" onclick="openSheet('cc')"><span class="i">CC</span><span>Subtitle</span></button>
+        <button class="ctl" onclick="cycleAspect()"><span class="i">▭</span><span id="aspectLbl">Fit</span></button>
+        <button class="ctl" onclick="toggleLock()"><span class="i" id="lockIco">🔓</span><span>Lock</span></button>
+        <button class="ctl" onclick="toggleFull()"><span class="i">⛶</span><span>Full</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="sheetWrap" onclick="if(event.target===this)closeSheet()">
+  <div class="sheet" id="sheet"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+let vid=null,curItem=null,subText=null,subName='',subDelay=0,subSize=19,subOn=true;
+let library=[],folders=JSON.parse(localStorage.getItem('folders')||'[]'),curFolder='সব';
+let db=null;
+function openDB(){return new Promise((res,rej)=>{
+  const r=indexedDB.open('myplayer',1);
+  r.onupgradeneeded=()=>{r.result.createObjectStore('items',{keyPath:'id'})};
+  r.onsuccess=()=>{db=r.result;res()};
+  r.onerror=()=>rej(r.error);
+})}
+function dbAll(){return new Promise(res=>{
+  const out=[];const rq=db.transaction('items').objectStore('items').openCursor();
+  rq.onsuccess=()=>{const c=rq.result;if(c){out.push(c.value);c.continue()}else res(out)};
+  rq.onerror=()=>res(out);
+})}
+function dbPut(item){return new Promise(res=>{
+  const tx=db.transaction('items','readwrite');tx.objectStore('items').put(item);
+  tx.oncomplete=res;tx.onerror=res;
+})}
+function dbDel(id){return new Promise(res=>{
+  const tx=db.transaction('items','readwrite');tx.objectStore('items').delete(id);
+  tx.oncomplete=res;tx.onerror=res;
+})}
+let aspectIdx=0;const ASPECTS=[['Fit',''],['Fill','fill'],['Stretch','stretch']];
+let locked=false,hudTimer=null,brightLevel=0;
+
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2600)}
+function fmt(s){if(!isFinite(s)||s<0)s=0;s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(x).padStart(2,'0')}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function sizeMB(f){return (f.size/1048576).toFixed(1)+' MB'}
+function qualityName(f){
+  const m=f.name.match(/(2160|1440|1080|720|540|480|360|240)p/i);
+  if(m)return m[1]+'p';
+  if(/4k/i.test(f.name))return '4K';
+  return sizeMB(f);
+}
+
+$('vidInput').addEventListener('change',async e=>{
+  const files=[...e.target.files];e.target.value='';
+  if(!files.length)return;
+  const folder=curFolder==='সব'?'সাধারণ':curFolder;
+  toast('যোগ হচ্ছে…');
+  for(const f of files){
+    const item={id:'v'+Date.now()+Math.random().toString(36).slice(2,7),
+      name:f.name,folder,size:f.size,blob:f,subName:'',subText:'',
+      progress:0,dur:0,finished:false,thumb:'',addedAt:Date.now()};
+    await dbPut(item);library.unshift(item);
+    makeThumb(item);
+  }
+  renderLibrary();
+  toast(files.length+'টা ভিডিও "'+folder+'" ফোল্ডারে যোগ হয়েছে ✅');
+});
+let subTargetId=null;
+$('subInput').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';
+  if(!f)return;
+  const text=await f.text();
+  const target=library.find(x=>x.id===subTargetId)||curItem;
+  if(target){
+    target.subName=f.name;target.subText=text;await dbPut(target);
+    subName=f.name;subText=text;
+    toast('সাবটাইটেল জুড়ে গেছে: '+target.name);
+    if(vid&&curItem&&curItem.id===target.id)attachSubtitle();
+    renderLibrary();
+  }else{
+    subName=f.name;subText=text;
+    toast('সাবটাইটেল তৈরি — এবার ভিডিও চালালেই জুড়ে যাবে');
+  }
+  subTargetId=null;
+});
+function baseName(name){return name.replace(/\.(mp4|mkv|webm|avi|mov)$/i,'').replace(/[ _-]*(2160|1440|1080|720|540|480|360|240)p.*$/i,'').trim().toLowerCase()}
+function qualityGroup(item){return library.filter(x=>x.folder===item.folder&&baseName(x.name)===baseName(item.name))}
+async function makeThumb(item){
+  try{
+    const url=URL.createObjectURL(item.blob);
+    const v=document.createElement('video');
+    v.muted=true;v.playsInline=true;v.preload='metadata';v.src=url;
+    await new Promise((res,rej)=>{v.onloadedmetadata=res;v.onerror=rej;setTimeout(rej,6000)});
+    item.dur=v.duration||0;
+    v.currentTime=Math.min(2,(v.duration||4)/4);
+    await new Promise(res=>{v.onseeked=res;setTimeout(res,3000)});
+    const c=document.createElement('canvas');c.width=192;c.height=112;
+    c.getContext('2d').drawImage(v,0,0,192,112);
+    item.thumb=c.toDataURL('image/jpeg',.65);
+    URL.revokeObjectURL(url);
+    await dbPut(item);renderLibrary();
+  }catch(e){}
+}
+function newFolder(){
+  const name=prompt('ফোল্ডারের নাম লেখো (যেমন: Anime Season 1)');
+  if(!name||!name.trim())return;
+  const n=name.trim();
+  if(!folders.includes(n)){folders.push(n);localStorage.setItem('folders',JSON.stringify(folders))}
+  curFolder=n;renderLibrary();
+  toast('ফোল্ডার তৈরি: '+n+' — এবার ভিডিও যোগ করো');
+}
+function setFolder(f){curFolder=f;renderLibrary()}
+function renderLibrary(){
+  const allFolders=['সব',...new Set([...folders,...library.map(x=>x.folder)])];
+  $('folderRow').innerHTML=allFolders.map(f=>
+    `<button class="chipbtn ${f===curFolder?'sel':''}" onclick="setFolder('${esc(f).replace(/'/g,"\\'")}')">📁 ${esc(f)}${f!=='সব'?' ('+library.filter(x=>x.folder===f).length+')':''}</button>`).join('');
+  const cont=library.filter(x=>x.progress>5&&!x.finished);
+  $('continueWrap').innerHTML=cont.length?'<h3>▶ Continue Watching</h3>'+cont.map(rowHtml).join(''):'';
+  const list=curFolder==='সব'?library:library.filter(x=>x.folder===curFolder);
+  $('libTitle').textContent=curFolder==='সব'?'সব ভিডিও':'📁 '+curFolder;
+  $('library').innerHTML=list.length?list.map(rowHtml).join('')
+    :'<p class="note">এই ফোল্ডারে এখনো ভিডিও নেই। ওপরে "ভিডিও যোগ করো" চাপো।</p>';
+}
+function rowHtml(x){
+  const pct=x.dur?Math.min(100,Math.round(x.progress/x.dur*100)):(x.finished?100:0);
+  return `<div class="vrow">
+    ${x.thumb?`<img src="${x.thumb}" onclick="playItem('${x.id}')">`:`<div class="thumb" onclick="playItem('${x.id}')">🎬</div>`}
+    <div class="info" onclick="playItem('${x.id}')">
+      <b>${esc(x.name)}${x.finished?'<span class="badge">✓ দেখা শেষ</span>':''}</b>
+      <small>📁 ${esc(x.folder)} • ${qualityName(x)} • ${sizeMB(x)}${x.subName?' • CC':''}${x.dur?' • '+fmt(x.progress)+' / '+fmt(x.dur):''}</small>
+      <div class="pbar"><i style="width:${pct}%"></i></div>
+    </div>
+    <button class="iconSm" title="সাবটাইটেল যোগ" onclick="subTargetId='${x.id}';document.getElementById('subInput').click()">CC</button>
+    <button class="iconSm" title="মুছে ফেলো" onclick="delItem('${x.id}')">🗑</button>
+  </div>`;
+}
+async function delItem(id){
+  const x=library.find(v=>v.id===id);if(!x)return;
+  if(!confirm('মুছে ফেলবে?\n'+x.name))return;
+  await dbDel(id);library=library.filter(v=>v.id!==id);renderLibrary();
+  toast('মুছে গেছে');
+}
+function playItem(id){
+  const item=library.find(x=>x.id===id);if(!item)return;
+  openVideo(item,item.finished?0:item.progress,true);
+}
+let saveTick=0;
+function saveProgress(){
+  if(!vid||!curItem)return;
+  curItem.progress=vid.currentTime;
+  if(vid.duration)curItem.dur=vid.duration;
+  if(vid.duration&&vid.currentTime/vid.duration>=0.95)curItem.finished=true;
+  dbPut(curItem);
+}
+function openVideo(item,startAt,autoplay){
+  curItem=item;
+  subName=item.subName||subName;
+  subText=item.subText||subText;
+  const url=URL.createObjectURL(item.blob);
+  $('stage').innerHTML=`<video id="vid" playsinline ${autoplay?'autoplay':''} src="${url}"></video>`;
+  vid=$('vid');
+  vid.className=ASPECTS[aspectIdx][1];
+  $('pTitle').textContent=item.name;
+  $('qualityLbl').textContent=qualityName(item);
+  $('player').classList.add('on');
+  vid.addEventListener('loadedmetadata',()=>{
+    $('tDur').textContent=fmt(vid.duration);
+    if(startAt&&startAt<vid.duration-3)vid.currentTime=startAt;
+    if(vid.videoHeight)$('qualityLbl').textContent=vid.videoHeight+'p';
+  });
+  vid.addEventListener('timeupdate',()=>{
+    $('tCur').textContent=fmt(vid.currentTime);
+    if(vid.duration)$('seekBar').value=Math.round(vid.currentTime/vid.duration*1000);
+    if(Date.now()-saveTick>4000){saveTick=Date.now();saveProgress()}
+  });
+  vid.addEventListener('play',()=>{$('playBtn').textContent='⏸';armHud()});
+  vid.addEventListener('pause',()=>{$('playBtn').textContent='▶';showHud();saveProgress()});
+  vid.addEventListener('ended',()=>{if(curItem){curItem.finished=true;curItem.progress=curItem.dur;dbPut(curItem)}toast('✓ দেখা শেষ')});
+  vid.addEventListener('error',()=>toast('❌ এই ফরম্যাটটা ফোনের প্লেয়ারে চলছে না (mkv হলে mp4 করে নাও)'),true);
+  if(subText)attachSubtitle();
+  showHud();armHud();
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch(e){}
+}
+function switchQuality(id){
+  const item=library.find(x=>x.id===id);
+  if(!item||(curItem&&item.id===curItem.id)){closeSheet();return}
+  saveProgress();
+  const pos=vid?vid.currentTime:0,wasPlaying=vid&&!vid.paused;
+  closeSheet();
+  openVideo(item,pos,wasPlaying);
+  toast('Quality: '+qualityName(item));
+}
+function closePlayer(){
+  saveProgress();
+  if(vid){vid.pause();vid.removeAttribute('src');vid.load()}
+  $('stage').innerHTML='';vid=null;curItem=null;
+  $('player').classList.remove('on');
+  renderLibrary();
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+function togglePlay(){if(!vid||locked)return;vid.paused?vid.play():vid.pause()}
+function seekBy(s){if(!vid||locked)return;vid.currentTime=Math.max(0,Math.min(vid.duration||0,vid.currentTime+s));showGesture((s>0?'⏩ +':'⏪ ')+s+'s')}
+$('seekBar').addEventListener('input',e=>{
+  if(vid&&vid.duration)vid.currentTime=e.target.value/1000*vid.duration;
+});
+function srtToVtt(text,delay){
+  const shift=ts=>{
+    const m=ts.trim().match(/(\d+):(\d+):(\d+)[,.](\d+)/);if(!m)return ts;
+    let s=(+m[1])*3600+(+m[2])*60+(+m[3])+(+m[4])/1000+delay;if(s<0)s=0;
+    const h=Math.floor(s/3600),mi=Math.floor(s%3600/60),se=Math.floor(s%60),ms=Math.round((s%1)*1000);
+    return String(h).padStart(2,'0')+':'+String(mi).padStart(2,'0')+':'+String(se).padStart(2,'0')+'.'+String(ms).padStart(3,'0');
+  };
+  let body=text.replace(/\r/g,'');
+  if(!/^WEBVTT/.test(body.trim()))body=body.replace(/^\d+\s*$/gm,'');
+  else body=body.replace(/^WEBVTT.*$/m,'');
+  body=body.replace(/(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})/g,
+    (all,a,b)=>shift(a)+' --> '+shift(b));
+  return 'WEBVTT\n\n'+body.trim()+'\n';
+}
+function attachSubtitle(){
+  if(!vid||!subText)return;
+  vid.querySelectorAll('track').forEach(t=>t.remove());
+  const tr=document.createElement('track');
+  tr.kind='subtitles';tr.label=subName||'Subtitle';tr.srclang='bn';
+  tr.src=URL.createObjectURL(new Blob([srtToVtt(subText,subDelay)],{type:'text/vtt'}));
+  tr.default=true;
+  vid.appendChild(tr);
+  setTimeout(()=>{for(const t of vid.textTracks)t.mode=subOn?'showing':'disabled'},60);
+  applyCueStyle();
+}
+function applyCueStyle(){
+  let st=$('cueStyle');
+  if(!st){st=document.createElement('style');st.id='cueStyle';document.head.appendChild(st)}
+  st.textContent=`video::cue{font-size:${subSize}px;background:rgba(0,0,0,.65);color:#fff}`;
+}
+function openSheet(kind){
+  if(locked)return;
+  const sh=$('sheet');
+  if(kind==='quality'){
+    const res=vid&&vid.videoWidth?vid.videoWidth+'×'+vid.videoHeight:'—';
+    const group=curItem?qualityGroup(curItem):[];
+    sh.innerHTML=`<h3>Quality</h3>
+    <p class="note" style="margin:0 0 8px">এখন চলছে: <b>${esc(curItem?curItem.name:'')}</b><br>রেজোলিউশন: ${res}</p>
+    ${group.map(f=>`<button class="qrow" onclick="switchQuality('${f.id}')">
+      <span>🎞</span><div class="nm"><b>${qualityName(f)}</b><small>${esc(f.name)} • ${sizeMB(f)}</small></div>
+      ${curItem&&f.id===curItem.id?'<span class="tick">✓</span>':''}</button>`).join('')}
+    <p class="note">কোয়ালিটি বদলাতে একই ভিডিওর অন্য কোয়ালিটির ফাইল একই ফোল্ডারে যোগ করো। একটা ফাইল থাকলে কোয়ালিটি ওই ফাইলেরটাই চলবে।</p>`;
+  }else if(kind==='speed'){
+    const cur=vid?vid.playbackRate:1;
+    sh.innerHTML=`<h3>Playback Speed</h3><div class="chips">${
+      [0.5,0.75,1,1.25,1.5,2].map(s=>`<button class="chip ${s===cur?'sel':''}" onclick="setSpeed(${s})">${s}x</button>`).join('')
+    }</div>`;
+  }else{
+    sh.innerHTML=`<h3>Subtitle (CC)</h3>
+    <div class="chips">
+      <button class="chip ${subOn?'sel':''}" onclick="setSubOn(true)">On</button>
+      <button class="chip ${!subOn?'sel':''}" onclick="setSubOn(false)">Off</button>
+      <button class="chip" onclick="closeSheet();document.getElementById('subInput').click()">📂 সাবটাইটেল ফাইল বাছো</button>
+    </div>
+    <div class="rowline"><span>আকার (Size)</span>
+      <div class="stepper"><button onclick="setSubSize(-2)">−</button><b>${subSize}px</b><button onclick="setSubSize(2)">+</button></div></div>
+    <div class="rowline"><span>সিঙ্ক (আগে/পরে)</span>
+      <div class="stepper"><button onclick="setSubDelay(-0.5)">−</button><b>${subDelay.toFixed(1)}s</b><button onclick="setSubDelay(0.5)">+</button></div></div>
+    <p class="note">${subName?('বর্তমান সাবটাইটেল: '+esc(subName)):'এখনো সাবটাইটেল বাছা হয়নি। .srt বা .vtt ফাইল বাছো।'}</p>`;
+  }
+  $('sheetWrap').classList.add('on');
+}
+function closeSheet(){$('sheetWrap').classList.remove('on')}
+function setSpeed(s){if(vid)vid.playbackRate=s;$('speedLbl').textContent=s.toFixed(2).replace(/0$/,'')+'x';closeSheet()}
+function setSubOn(on){subOn=on;if(vid)for(const t of vid.textTracks)t.mode=on?'showing':'disabled';openSheet('cc')}
+function setSubSize(d){subSize=Math.max(12,Math.min(34,subSize+d));applyCueStyle();openSheet('cc')}
+function setSubDelay(d){subDelay=Math.round((subDelay+d)*10)/10;attachSubtitle();openSheet('cc')}
+function cycleAspect(){
+  aspectIdx=(aspectIdx+1)%ASPECTS.length;
+  if(vid)vid.className=ASPECTS[aspectIdx][1];
+  $('aspectLbl').textContent=ASPECTS[aspectIdx][0];
+  showGesture('▭ '+ASPECTS[aspectIdx][0]);
+}
+function toggleLock(){
+  locked=!locked;
+  $('lockIco').textContent=locked?'🔒':'🔓';
+  showGesture(locked?'🔒 Locked':'🔓 Unlocked');
+  if(locked)$('hud').classList.add('hide');else showHud();
+}
+function toggleFull(){
+  const p=$('player');
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  else if(p.requestFullscreen)p.requestFullscreen().catch(()=>{});
+  try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})}catch(e){}
+}
+function showHud(){$('hud').classList.remove('hide')}
+function armHud(){clearTimeout(hudTimer);hudTimer=setTimeout(()=>{if(vid&&!vid.paused)$('hud').classList.add('hide')},3200)}
+function showGesture(m){
+  const g=$('gestureMsg');g.textContent=m;g.style.display='block';
+  clearTimeout(g._h);g._h=setTimeout(()=>g.style.display='none',900);
+}
+let lastTap=0,touchStart=null;
+$('player').addEventListener('touchstart',e=>{
+  const t=e.touches[0];
+  touchStart={x:t.clientX,y:t.clientY,vol:vid?vid.volume:1,bright:brightLevel};
+},{passive:true});
+$('player').addEventListener('touchmove',e=>{
+  if(!touchStart||locked||!vid)return;
+  const t=e.touches[0],dx=t.clientX-touchStart.x,dy=touchStart.y-t.clientY;
+  if(Math.abs(dy)>Math.abs(dx)&&Math.abs(dy)>24){
+    if(touchStart.x<innerWidth/2){
+      brightLevel=Math.max(0,Math.min(.85,touchStart.bright+dy/500));
+      $('bright').style.opacity=brightLevel;
+      showGesture('☀️ Brightness '+Math.round((1-brightLevel)*100)+'%');
+    }else{
+      vid.volume=Math.max(0,Math.min(1,touchStart.vol+dy/320));
+      showGesture('🔊 Volume '+Math.round(vid.volume*100)+'%');
+    }
+  }
+},{passive:true});
+$('player').addEventListener('touchend',e=>{
+  if(locked){showGesture('🔒 Locked — আনলক করতে 🔒 চাপো');return}
+  const now=Date.now(),t=e.changedTouches[0];
+  const moved=touchStart&&(Math.abs(t.clientX-touchStart.x)>24||Math.abs(t.clientY-touchStart.y)>24);
+  if(moved)return;
+  if(now-lastTap<300){
+    if(t.clientX<innerWidth/2)seekBy(-10);else seekBy(10);
+    lastTap=0;
+  }else{
+    lastTap=now;
+    setTimeout(()=>{
+      if(lastTap&&Date.now()-lastTap>=300){
+        if($('hud').classList.contains('hide')){showHud();armHud()}
+        else $('hud').classList.add('hide');
+      }
+    },310);
+  }
+});
+function handleBack(){
+  if($('sheetWrap').classList.contains('on')){closeSheet();return true}
+  if($('player').classList.contains('on')){closePlayer();return true}
+  return false;
+}
+(async()=>{try{await openDB();library=(await dbAll()).sort((a,b)=>b.addedAt-a.addedAt)}catch(e){}renderLibrary()})();
+document.addEventListener('DOMContentLoaded',()=>{
+  const App=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
+  if(App&&App.addListener){
+    App.addListener('backButton',()=>{if(!handleBack()&&App.exitApp)App.exitApp()});
+  }else{
+    history.pushState({app:1},'');
+    window.addEventListener('popstate',()=>{if(handleBack())history.pushState({app:1},'')});
+  }
+});
+</script>
+</body>
+</html>
