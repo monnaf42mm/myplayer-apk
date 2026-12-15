@@ -1,6 +1,9 @@
 package com.monnaf.myplayer;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -22,7 +25,13 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.text.Cue;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.CaptionStyleCompat;
+import androidx.media3.ui.SubtitleView;
 import androidx.media3.ui.PlayerView;
 
 import java.io.File;
@@ -38,6 +47,10 @@ public class PlayerActivity extends Activity {
     private float downX, downY;
     private float startBright;
     private int startVol;
+    private String videoPath;
+    private String subPath;
+    private boolean retriedNoSub = false;
+    private TextView errorMsg;
 
     @OptIn(markerClass = UnstableApi.class)
     @Override
@@ -69,6 +82,7 @@ public class PlayerActivity extends Activity {
         bar.addView(makeBtn("☀️+", v -> setBrightness(brightness + 0.1f)));
         bar.addView(makeBtn("🔉", v -> stepVolume(-1)));
         bar.addView(makeBtn("🔊", v -> stepVolume(1)));
+        bar.addView(makeBtn("CC ⚙", v -> subtitleDialog()));
         FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -88,12 +102,26 @@ public class PlayerActivity extends Activity {
         msgLp.topMargin = 140;
         root.addView(gestureMsg, msgLp);
 
+        errorMsg = new TextView(this);
+        errorMsg.setTextColor(Color.WHITE);
+        errorMsg.setTextSize(16);
+        errorMsg.setGravity(Gravity.CENTER);
+        errorMsg.setBackgroundColor(0xCC7F1D1D);
+        errorMsg.setPadding(40, 28, 40, 28);
+        errorMsg.setVisibility(View.GONE);
+        FrameLayout.LayoutParams errLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT);
+        errLp.gravity = Gravity.CENTER;
+        root.addView(errorMsg, errLp);
+
         setContentView(root);
         setBrightness(brightness);
         setupGestures();
 
-        String path = getIntent().getStringExtra("path");
-        String subPath = getIntent().getStringExtra("subPath");
+        videoPath = getIntent().getStringExtra("path");
+        subPath = getIntent().getStringExtra("subPath");
+        String path = videoPath;
         long startPos = getIntent().getLongExtra("startPos", 0);
 
         MediaItem.Builder builder = new MediaItem.Builder()
@@ -114,7 +142,28 @@ public class PlayerActivity extends Activity {
             }
         }
 
-        player = new ExoPlayer.Builder(this).build();
+        DefaultRenderersFactory renderers = new DefaultRenderersFactory(this)
+                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER);
+        player = new ExoPlayer.Builder(this, renderers).build();
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onPlayerError(PlaybackException error) {
+                if (!retriedNoSub && subPath != null && !subPath.isEmpty()) {
+                    retriedNoSub = true;
+                    showMsg("সাবটাইটেল ছাড়া আবার চেষ্টা হচ্ছে…");
+                    MediaItem plain = MediaItem.fromUri(Uri.fromFile(new File(videoPath)));
+                    player.setMediaItem(plain);
+                    player.prepare();
+                    player.setPlayWhenReady(true);
+                    return;
+                }
+                errorMsg.setText("❌ ভিডিও চলছে না\n" + error.getErrorCodeName()
+                        + "\nফাইলটা মুছে File Manager থেকে আবার যোগ করে দেখো।"
+                        + "\nতাতেও না চললে এই ফাইলের কোডেক ফোনে সাপোর্ট করে না।");
+                errorMsg.setVisibility(View.VISIBLE);
+            }
+        });
+        applySubtitleStyle();
         playerView.setPlayer(player);
         player.setMediaItem(builder.build());
         player.prepare();
@@ -199,6 +248,54 @@ public class PlayerActivity extends Activity {
                     return false;
             }
         });
+    }
+
+    private void applySubtitleStyle() {
+        SubtitleView sv = playerView.getSubtitleView();
+        if (sv == null) return;
+        SharedPreferences prefs = getSharedPreferences("player", MODE_PRIVATE);
+        float size = prefs.getFloat("subSize", 0.055f);
+        int color = prefs.getInt("subColor", Color.WHITE);
+        int bg = prefs.getInt("subBg", 0x99000000);
+        boolean on = prefs.getBoolean("subOn", true);
+        sv.setVisibility(on ? View.VISIBLE : View.GONE);
+        sv.setFractionalTextSize(size);
+        sv.setStyle(new CaptionStyleCompat(color, bg, Color.TRANSPARENT,
+                CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, Typeface.DEFAULT_BOLD));
+    }
+
+    private void subtitleDialog() {
+        SharedPreferences prefs = getSharedPreferences("player", MODE_PRIVATE);
+        String[] options = {
+                "সাবটাইটেল On/Off",
+                "আকার: ছোট", "আকার: মাঝারি", "আকার: বড়", "আকার: খুব বড়",
+                "রং: সাদা", "রং: হলুদ", "রং: আকাশি", "রং: সবুজ",
+                "ব্যাকগ্রাউন্ড: হালকা", "ব্যাকগ্রাউন্ড: গাঢ়", "ব্যাকগ্রাউন্ড: নেই"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("CC Subtitle Customize")
+                .setItems(options, (dialog, which) -> {
+                    SharedPreferences.Editor ed = prefs.edit();
+                    switch (which) {
+                        case 0: ed.putBoolean("subOn", !prefs.getBoolean("subOn", true)); break;
+                        case 1: ed.putFloat("subSize", 0.04f); break;
+                        case 2: ed.putFloat("subSize", 0.055f); break;
+                        case 3: ed.putFloat("subSize", 0.07f); break;
+                        case 4: ed.putFloat("subSize", 0.09f); break;
+                        case 5: ed.putInt("subColor", Color.WHITE); break;
+                        case 6: ed.putInt("subColor", Color.YELLOW); break;
+                        case 7: ed.putInt("subColor", Color.CYAN); break;
+                        case 8: ed.putInt("subColor", Color.GREEN); break;
+                        case 9: ed.putInt("subBg", 0x55000000); break;
+                        case 10: ed.putInt("subBg", 0xCC000000); break;
+                        case 11: ed.putInt("subBg", Color.TRANSPARENT); break;
+                    }
+                    ed.apply();
+                    applySubtitleStyle();
+                    showMsg("CC সেটিং সেভ হয়েছে ✓");
+                })
+                .setNegativeButton("বন্ধ", null)
+                .show();
     }
 
     private void saveResult() {
