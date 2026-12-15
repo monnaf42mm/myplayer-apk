@@ -68,14 +68,14 @@ public class NativePlayerPlugin extends Plugin {
                     item.put("name", name);
                     item.put("path", out.getAbsolutePath());
                     item.put("size", size);
-                    addThumbAndDuration(item, out);
+                    addThumbAndDuration(item, Uri.fromFile(out));
                     items.put(item);
                 }
                 JSObject ret = new JSObject();
                 ret.put("items", items);
                 call.resolve(ret);
             } catch (Exception e) {
-                call.reject("ভিডিও কপি করা যায়নি: " + e.getMessage());
+                call.reject("ভিডিও যোগ করা যায়নি: " + e.getMessage());
             }
         }).start();
     }
@@ -109,7 +109,7 @@ public class NativePlayerPlugin extends Plugin {
                 ret.put("path", out.getAbsolutePath());
                 call.resolve(ret);
             } catch (Exception e) {
-                call.reject("সাবটাইটেল কপি করা যায়নি: " + e.getMessage());
+                call.reject("সাবটাইটেল যোগ করা যায়নি: " + e.getMessage());
             }
         }).start();
     }
@@ -117,7 +117,7 @@ public class NativePlayerPlugin extends Plugin {
     @PluginMethod
     public void play(PluginCall call) {
         String path = call.getString("path");
-        if (path == null || !new File(path).exists()) {
+        if (path == null || (!path.startsWith("content://") && !new File(path).exists())) {
             call.reject("ভিডিও ফাইল পাওয়া যায়নি");
             return;
         }
@@ -143,7 +143,7 @@ public class NativePlayerPlugin extends Plugin {
     @PluginMethod
     public void deleteFile(PluginCall call) {
         String path = call.getString("path");
-        if (path != null) {
+        if (path != null && !path.startsWith("content://")) {
             File f = new File(path);
             if (f.exists()) f.delete();
         }
@@ -176,10 +176,28 @@ public class NativePlayerPlugin extends Plugin {
         return total;
     }
 
-    private void addThumbAndDuration(JSObject item, File file) {
+    private void persist(Uri uri) {
+        try {
+            getContext().getContentResolver().takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) {}
+    }
+
+    private long querySize(Uri uri) {
+        try (Cursor c = getContext().getContentResolver()
+                .query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int idx = c.getColumnIndex(OpenableColumns.SIZE);
+                if (idx >= 0) return c.getLong(idx);
+            }
+        } catch (Exception ignored) {}
+        return 0;
+    }
+
+    private void addThumbAndDuration(JSObject item, Uri uri) {
         MediaMetadataRetriever r = new MediaMetadataRetriever();
         try {
-            r.setDataSource(file.getAbsolutePath());
+            r.setDataSource(getContext(), uri);
             String dur = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
             if (dur != null) item.put("dur", Long.parseLong(dur) / 1000.0);
             Bitmap bmp = r.getFrameAtTime(2000000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);

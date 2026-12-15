@@ -55,6 +55,12 @@ public class PlayerActivity extends Activity {
     private String subPath;
     private boolean retriedNoSub = false;
     private TextView errorMsg;
+    private LinearLayout bar;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean longPressing = false;
+    private boolean moved = false;
+    private long downTime = 0;
+    private Runnable longPressTask;
 
     @OptIn(markerClass = UnstableApi.class)
     @Override
@@ -77,7 +83,8 @@ public class PlayerActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
         // Top control buttons: rotate, brightness, volume
-        LinearLayout bar = new LinearLayout(this);
+        bar = new LinearLayout(this);
+        bar.setVisibility(View.GONE);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.END);
         bar.setPadding(16, 16, 16, 16);
@@ -132,15 +139,18 @@ public class PlayerActivity extends Activity {
         long startPos = getIntent().getLongExtra("startPos", 0);
 
         MediaItem.Builder builder = new MediaItem.Builder()
-                .setUri(Uri.fromFile(new File(path)));
+                .setUri(toUri(path));
 
         if (subPath != null && !subPath.isEmpty()) {
+            subPath = prepareSubtitle(subPath);
             File subFile = new File(subPath);
-            if (subFile.exists()) {
-                String mime = subPath.toLowerCase().endsWith(".vtt")
-                        ? MimeTypes.TEXT_VTT : MimeTypes.APPLICATION_SUBRIP;
+            if (subPath.startsWith("content://") || subFile.exists()) {
+                String lower = subPath.toLowerCase();
+                String mime = lower.endsWith(".vtt") ? MimeTypes.TEXT_VTT
+                        : (lower.endsWith(".ass") || lower.endsWith(".ssa"))
+                        ? MimeTypes.TEXT_SSA : MimeTypes.APPLICATION_SUBRIP;
                 MediaItem.SubtitleConfiguration sub =
-                        new MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(subFile))
+                        new MediaItem.SubtitleConfiguration.Builder(toUri(subPath))
                                 .setMimeType(mime)
                                 .setLanguage("bn")
                                 .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
@@ -158,7 +168,7 @@ public class PlayerActivity extends Activity {
                 if (!retriedNoSub && subPath != null && !subPath.isEmpty()) {
                     retriedNoSub = true;
                     showMsg("সাবটাইটেল ছাড়া আবার চেষ্টা হচ্ছে…");
-                    MediaItem plain = MediaItem.fromUri(Uri.fromFile(new File(videoPath)));
+                    MediaItem plain = MediaItem.fromUri(toUri(videoPath));
                     player.setMediaItem(plain);
                     player.prepare();
                     player.setPlayWhenReady(true);
@@ -171,7 +181,15 @@ public class PlayerActivity extends Activity {
             }
         });
         applySubtitleStyle();
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters()
+                .buildUpon()
+                .setPreferredTextLanguage("bn")
+                .setSelectUndeterminedTextLanguage(true)
+                .build());
         playerView.setPlayer(player);
+        if (subPath == null || subPath.isEmpty()) {
+            showMsg("⚠ এই ভিডিওতে সাবটাইটেল যোগ করা নেই — CC বাটনে যোগ করো");
+        }
         player.setMediaItem(builder.build());
         player.prepare();
         if (startPos > 0) player.seekTo(startPos);
@@ -232,12 +250,27 @@ public class PlayerActivity extends Activity {
                 case MotionEvent.ACTION_DOWN:
                     downX = e.getX();
                     downY = e.getY();
+                    moved = false;
+                    longPressing = false;
+                    downTime = System.currentTimeMillis();
                     startBright = brightness;
                     startVol = audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+                    longPressTask = () -> {
+                        if (!moved && player != null) {
+                            longPressing = true;
+                            player.setPlaybackSpeed(2f);
+                            showMsg("⏩ 2x স্পিড (ধরে রাখো)");
+                        }
+                    };
+                    handler.postDelayed(longPressTask, 450);
                     return false;
                 case MotionEvent.ACTION_MOVE:
                     float dx = e.getX() - downX;
                     float dy = downY - e.getY();
+                    if (Math.abs(dy) > 40 || Math.abs(dx) > 40) {
+                        moved = true;
+                        if (longPressTask != null) handler.removeCallbacks(longPressTask);
+                    }
                     if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 40) {
                         if (downX < v.getWidth() / 2f) {
                             setBrightness(startBright + dy / 700f);
@@ -251,24 +284,58 @@ public class PlayerActivity extends Activity {
                         return true;
                     }
                     return false;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (longPressTask != null) handler.removeCallbacks(longPressTask);
+                    if (longPressing) {
+                        longPressing = false;
+                        if (player != null) player.setPlaybackSpeed(speeds[speedIdx]);
+                        showMsg("⏩ স্পিড " + speeds[speedIdx] + "x");
+                        return true;
+                    }
+                    if (!moved && System.currentTimeMillis() - downTime < 300) {
+                        bar.setVisibility(bar.getVisibility() == View.VISIBLE
+                                ? View.GONE : View.VISIBLE);
+                    }
+                    return false;
                 default:
                     return false;
             }
         });
     }
 
+    private Uri toUri(String path) {
+        return path.startsWith("content://") ? Uri.parse(path)
+                : Uri.fromFile(new File(path));
+    }
+
     private String prepareSubtitle(String path) {
         try {
-            File in = new File(path);
-            byte[] buf = new byte[(int) Math.min(in.length(), 4_000_000)];
-            try (FileInputStream fis = new FileInputStream(in)) {
-                int read = fis.read(buf);
-                if (read <= 0) return path;
+            byte[] buf = new byte[4_000_000];
+            int total = 0;
+            try (java.io.InputStream in = path.startsWith("content://")
+                    ? getContentResolver().openInputStream(Uri.parse(path))
+                    : new FileInputStream(new File(path))) {
+                int n;
+                while (total < buf.length && (n = in.read(buf, total, buf.length - total)) > 0) {
+                    total += n;
+                }
+                if (total <= 0) return path;
             }
+            byte[] exact = new byte[total];
+            System.arraycopy(buf, 0, exact, 0, total);
+            buf = exact;
             String text = new String(buf, StandardCharsets.UTF_8);
             String trimmed = text.trim();
             boolean isVtt = trimmed.startsWith("WEBVTT");
             boolean looksSrt = text.contains(" --> ") && text.contains(",");
+            if (path.startsWith("content://") && isVtt) {
+                File out = new File(getCacheDir(), "subtitle.vtt");
+                try (FileOutputStream fos = new FileOutputStream(out)) {
+                    fos.write(buf);
+                }
+                return out.getAbsolutePath();
+            }
             if (!isVtt && looksSrt) {
                 String converted = "WEBVTT\n\n" + text.replaceAll(
                         "(\\d{2}:\\d{2}:\\d{2}),(\\d{3})", "$1.$2");
